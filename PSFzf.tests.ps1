@@ -100,6 +100,27 @@ Describe "Find-CurrentPath" {
 	}
 }
 
+Describe "Resolve-PsFzfProviderPath" {
+	InModuleScope PsFzf {
+		It "Should Resolve Literal Paths With Wildcard Characters" {
+			$testDir = New-Item -ItemType Directory -Path $TestDrive -Name '[NS-HAV1E] Fate ⁄ kaleid liner Prisma☆Illya'
+
+			$result = Resolve-PsFzfProviderPath $testDir.FullName
+
+			$result.ProviderPath | Should -Be $testDir.FullName
+		}
+
+		It "Should Fall Back To Wildcard Resolution" {
+			$testDir = New-Item -ItemType Directory -Path $TestDrive -Name 'wildcard-dir'
+			$wildcardPath = Join-Path $TestDrive 'wildcard-*'
+
+			$result = Resolve-PsFzfProviderPath $wildcardPath
+
+			$result.ProviderPath | Should -Be $testDir.FullName
+		}
+	}
+}
+
 Describe 'Invoke-PsFzfRipgrep' {
     InModuleScope PsFzf {
         $OriginalPSFZF_RG_PREFIX = $null

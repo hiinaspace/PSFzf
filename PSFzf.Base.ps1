@@ -65,6 +65,33 @@ function Get-FileSystemCmd {
 	}
 }
 
+function Resolve-PsFzfProviderPath {
+	param($Path)
+
+	if ($null -eq $Path) {
+		return $null
+	}
+
+	$literalPath = if ($Path -is [System.Management.Automation.PathInfo]) {
+		$Path.ProviderPath
+	} else {
+		[string]$Path
+	}
+
+	if (-not [string]::IsNullOrWhiteSpace($literalPath)) {
+		$resolvedPath = Resolve-Path -LiteralPath $literalPath -ErrorAction SilentlyContinue
+		if ($null -ne $resolvedPath) {
+			return $resolvedPath
+		}
+	}
+
+	try {
+		Resolve-Path $Path -ErrorAction SilentlyContinue
+	} catch {
+		$null
+	}
+}
+
 class FzfDefaultOpts {
 	[bool]$UsePsFzfOpts
 	[string]$PrevEnv
@@ -722,6 +749,7 @@ function Invoke-FzfDefaultSystem {
 		$process.StartInfo.Arguments = $arguments
 		$process.StartInfo.RedirectStandardInput = $false
 		$process.StartInfo.RedirectStandardOutput = $true
+		$process.StartInfo.StandardOutputEncoding = [System.Text.Encoding]::UTF8
 		$process.StartInfo.UseShellExecute = $false
 		$process.StartInfo.WorkingDirectory = $ProviderPath
 
@@ -768,10 +796,12 @@ function Invoke-FzfPsReadlineHandlerProvider {
 	$cursor = $bufferState.Cursor
 	$currentPath = Find-CurrentPath $line $cursor ([ref]$leftCursor) ([ref]$rightCursor)
 	$addSpace = $null -ne $currentPath -and $currentPath.StartsWith(" ")
-	if ([String]::IsNullOrWhitespace($currentPath) -or !(Test-Path $currentPath)) {
-		$currentPath = $PWD
+	$resolvedPath = Resolve-PsFzfProviderPath $currentPath
+	if ([String]::IsNullOrWhitespace($currentPath) -or $null -eq $resolvedPath) {
+		$currentPath = $PWD.ProviderPath
+		$resolvedPath = Resolve-PsFzfProviderPath $currentPath
 	}
-	$isUsingPath = -not [string]::IsNullOrWhiteSpace($currentPath)
+	$isUsingPath = $null -ne $resolvedPath
 
 	$result = @()
 	try {
@@ -785,7 +815,6 @@ function Invoke-FzfPsReadlineHandlerProvider {
 				Invoke-Fzf -Multi | ForEach-Object { $result += $_ }
 			}
 			else {
-				$resolvedPath = Resolve-Path $currentPath -ErrorAction SilentlyContinue
 				$providerName = $null
 				if ($null -ne $resolvedPath) {
 					$providerName = $resolvedPath.Provider.Name
